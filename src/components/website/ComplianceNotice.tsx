@@ -28,10 +28,8 @@ export function ComplianceNotice({ settings, preview = false }: Props) {
 
   const email = settings.contact_email.trim();
   const phone = settings.contact_phone.trim();
-  const infoUrl = settings.info_url.trim();
-  const infoLabel = settings.info_label.trim();
-  const reportLabel = settings.report_label.trim();
-  const showFoot = Boolean(email || phone || (infoUrl && infoLabel) || reportLabel);
+  const reportLabel = settings.report_label.trim().replace(/^You can\s+/i, "");
+  const showFoot = Boolean(email || phone || reportLabel);
 
   return (
     <div
@@ -69,11 +67,6 @@ export function ComplianceNotice({ settings, preview = false }: Props) {
               {email ? <a href={`mailto:${email}`}>{email}</a> : null}
               {phone && phoneHref(phone) ? <a href={phoneHref(phone)}>{phone}</a> : null}
             </div>
-            {infoUrl && infoLabel ? (
-              <a className="cr-notice-info" href={infoUrl}>
-                {infoLabel}
-              </a>
-            ) : null}
           </div>
         ) : null}
       </aside>

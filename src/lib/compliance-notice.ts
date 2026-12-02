@@ -21,7 +21,7 @@ export const COMPLIANCE_NOTICE_DEFAULTS: ComplianceNoticeSettings = {
   image_url: "/img/compliance-zero-tolerance.webp",
   image_alt:
     "Caritas Rwanda zero tolerance against sexual exploitation and abuse, fraud, abuse of authority, corruption, misuse of assets, and harassment.",
-  report_label: "You can report your concerns directly through",
+  report_label: "Report your concerns directly through",
   contact_email: "inspector@caritasrwanda.org",
   contact_phone: "+250 793 455 552",
   info_label: "Need more information",

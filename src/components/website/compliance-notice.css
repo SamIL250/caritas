@@ -143,19 +143,6 @@
   text-decoration: underline;
 }
 
-.cr-notice-info {
-  display: inline-block;
-  margin-top: 0.55rem;
-  color: #111827;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.cr-notice-info:hover {
-  color: #7a1515;
-}
-
 .cr-notice.is-preview {
   position: relative;
   height: 38rem;
