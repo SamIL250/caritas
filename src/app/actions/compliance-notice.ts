@@ -2,12 +2,69 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
   COMPLIANCE_NOTICE_DEFAULTS,
   type ComplianceNoticeSettings,
 } from "@/lib/compliance-notice";
 
 export type ComplianceNoticeUpdate = Omit<ComplianceNoticeSettings, "id">;
+
+const MAX_COMPLIANCE_IMAGE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_COMPLIANCE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+export async function uploadComplianceNoticeImage(
+  formData: FormData,
+): Promise<{ success: true; url: string } | { success: false; error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "You need to be signed in to upload this image." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return { success: false, error: profileError.message };
+  }
+  if (profile?.role !== "admin") {
+    return { success: false, error: "Only administrators can upload the compliance banner." };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { success: false, error: "Choose an image to upload." };
+  }
+  if (!ALLOWED_COMPLIANCE_IMAGE_TYPES.has(file.type)) {
+    return { success: false, error: "Choose a JPG, PNG, WebP, or GIF image." };
+  }
+  if (file.size > MAX_COMPLIANCE_IMAGE_BYTES) {
+    return { success: false, error: "The image must be 10 MB or smaller." };
+  }
+
+  try {
+    const uploaded = await uploadToCloudinary(file, "caritas_compliance", "image");
+    return { success: true, url: uploaded.url };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "The image could not be uploaded.",
+    };
+  }
+}
 
 function requiredText(value: string, fallback: string): string {
   const trimmed = value.trim();

@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
-import { Loader2 } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { ImagePlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { ComplianceNotice } from "@/components/website/ComplianceNotice";
-import { updateComplianceNoticeSettings } from "@/app/actions/compliance-notice";
+import {
+  updateComplianceNoticeSettings,
+  uploadComplianceNoticeImage,
+} from "@/app/actions/compliance-notice";
 import type { ComplianceNoticeSettings } from "@/lib/compliance-notice";
 
 function Label({ children }: { children: React.ReactNode }) {
@@ -20,7 +23,14 @@ function Label({ children }: { children: React.ReactNode }) {
 const fieldClass =
   "w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm focus:border-[#7A1515] focus:outline-none focus:ring-2 focus:ring-[#7A1515]/20";
 
-export function ComplianceNoticeForm({ initial }: { initial: ComplianceNoticeSettings }) {
+export function ComplianceNoticeForm({
+  initial,
+  canUpload,
+}: {
+  initial: ComplianceNoticeSettings;
+  canUpload: boolean;
+}) {
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [title, setTitle] = useState(initial.title);
   const [imageUrl, setImageUrl] = useState(initial.image_url);
@@ -31,7 +41,36 @@ export function ComplianceNoticeForm({ initial }: { initial: ComplianceNoticeSet
   const [infoLabel, setInfoLabel] = useState(initial.info_label);
   const [infoUrl, setInfoUrl] = useState(initial.info_url);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setUploading(true);
+    setNotice(null);
+    const formData = new FormData();
+    formData.set("file", file);
+
+    try {
+      const result = await uploadComplianceNoticeImage(formData);
+      if (result.success === true) {
+        setImageUrl(result.url);
+        setNotice({ type: "ok", text: "Image uploaded. Save to publish the new banner." });
+      } else {
+        setNotice({ type: "err", text: result.error });
+      }
+    } catch (error: unknown) {
+      setNotice({
+        type: "err",
+        text: error instanceof Error ? error.message : "The image could not be uploaded.",
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const draft: ComplianceNoticeSettings = {
     id: initial.id,
@@ -106,8 +145,45 @@ export function ComplianceNoticeForm({ initial }: { initial: ComplianceNoticeSet
         </div>
 
         <div>
-          <Label>Poster image</Label>
-          <input className={fieldClass} value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} />
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <Label>Poster image</Label>
+            {canUpload ? (
+              <>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="sr-only"
+                  onChange={handleImageUpload}
+                  disabled={uploading || saving}
+                  aria-label="Choose compliance banner image"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={uploading || saving}
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  {uploading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="mr-2 h-4 w-4" />
+                  )}
+                  {uploading ? "Uploading..." : "Upload image"}
+                </Button>
+              </>
+            ) : null}
+          </div>
+          <input
+            className={fieldClass}
+            value={imageUrl}
+            onChange={(event) => setImageUrl(event.target.value)}
+          />
+          <p className="mt-1 text-[11px] text-stone-400">
+            {canUpload
+              ? "JPG, PNG, WebP, or GIF. Maximum file size: 10 MB. Save after uploading to publish the change."
+              : "Only administrators can upload a new image. You can still update the image URL."}
+          </p>
         </div>
 
         <div>
@@ -159,7 +235,7 @@ export function ComplianceNoticeForm({ initial }: { initial: ComplianceNoticeSet
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={handleSave} disabled={saving}>
+          <Button type="button" onClick={handleSave} disabled={saving || uploading}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Save
           </Button>
