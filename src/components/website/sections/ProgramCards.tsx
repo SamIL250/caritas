@@ -246,7 +246,7 @@ export default function ProgramCards({
                   <div key={activeKey} className="prog-content-inner">
                     <span className="prog-tag">
                       <i className={iconClasses(active.icon)} aria-hidden />
-                      Program Area
+                      Focus Areas
                     </span>
                     <h3 className="prog-heading">{active.title}</h3>
                     <ExpandableText
