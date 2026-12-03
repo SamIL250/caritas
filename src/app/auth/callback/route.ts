@@ -5,13 +5,51 @@ import { createClient } from '@supabase/supabase-js'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const nextPath = searchParams.get('next') === '/reset-password' ? '/reset-password' : '/dashboard'
+  const tokenHash = searchParams.get('token_hash')
+  const isRecovery = searchParams.get('next') === '/reset-password'
+    || (searchParams.get('type') === 'recovery' && Boolean(tokenHash))
+  const nextPath = isRecovery ? '/reset-password' : '/dashboard'
   const failurePath =
-    nextPath === '/reset-password'
+    isRecovery
       ? `${origin}/forgot-password?error=RecoveryError`
       : `${origin}/login?error=AuthError`
 
-  console.log('[auth/callback] code present:', !!code)
+  if (tokenHash) {
+    if (searchParams.get('type') !== 'recovery') {
+      return NextResponse.redirect(failurePath)
+    }
+
+    const response = NextResponse.redirect(`${origin}/reset-password`)
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            const cookieHeader = request.headers.get('cookie') || ''
+            return cookieHeader.split(';').filter(Boolean).map((c) => {
+              const [name, ...rest] = c.trim().split('=')
+              return { name, value: rest.join('=') }
+            })
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              response.cookies.set(name, value, options)
+            })
+          },
+        },
+      }
+    )
+
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'recovery',
+    })
+    if (!error) return response
+
+    console.error('Password recovery token verification failed:', error.message)
+    return NextResponse.redirect(failurePath)
+  }
 
   if (code) {
     const response = NextResponse.redirect(`${origin}${nextPath}`)
@@ -41,6 +79,8 @@ export async function GET(request: Request) {
     console.log('[auth/callback] exchangeCode error:', error?.message || 'none')
 
     if (!error) {
+      if (isRecovery) return response
+
       const { data: { user } } = await supabase.auth.getUser()
       console.log('[auth/callback] user:', user?.email, user?.id)
 

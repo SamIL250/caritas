@@ -3,11 +3,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
   const url = request.nextUrl.clone()
-  // Supabase OAuth (PKCE): if `redirect_to` is not allow-listed, Auth falls back to Site URL,
-  // often the site root — `/?code=…` never reaches `/auth/callback` and the session is not exchanged.
+  // Supabase may fall back to Site URL when a redirect is not allow-listed. Forward auth
+  // callbacks that land on the site root so their code or recovery token can be exchanged.
   if (
     url.pathname === '/' &&
-    (url.searchParams.has('code') || url.searchParams.has('error'))
+    (url.searchParams.has('code') ||
+      url.searchParams.has('error') ||
+      url.searchParams.has('token_hash'))
   ) {
     url.pathname = '/auth/callback'
     return NextResponse.redirect(url)
