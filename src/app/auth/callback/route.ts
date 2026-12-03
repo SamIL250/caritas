@@ -5,11 +5,16 @@ import { createClient } from '@supabase/supabase-js'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
+  const nextPath = searchParams.get('next') === '/reset-password' ? '/reset-password' : '/dashboard'
+  const failurePath =
+    nextPath === '/reset-password'
+      ? `${origin}/forgot-password?error=RecoveryError`
+      : `${origin}/login?error=AuthError`
 
   console.log('[auth/callback] code present:', !!code)
 
   if (code) {
-    const response = NextResponse.redirect(`${origin}/dashboard`)
+    const response = NextResponse.redirect(`${origin}${nextPath}`)
 
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -97,5 +102,5 @@ export async function GET(request: Request) {
     console.error('Auth callback error:', error.message)
   }
 
-  return NextResponse.redirect(`${origin}/login?error=AuthError`)
+  return NextResponse.redirect(failurePath)
 }

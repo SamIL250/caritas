@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Input } from "@/components/ui/Input";
@@ -15,16 +16,15 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const searchParams = useSearchParams();
+  const urlError = searchParams.get("error");
+  const errorMessage =
+    error ||
+    (urlError === "Unauthorized"
+      ? "Access denied. Your account is not authorized to use this dashboard. Contact an administrator."
+      : urlError === "AuthError"
+        ? "Authentication failed. Please try again."
+        : "");
   const supabase = createClient();
-
-  useEffect(() => {
-    const urlError = searchParams.get("error");
-    if (urlError === "Unauthorized") {
-      setError("Access denied. Your account is not authorized to use this dashboard. Contact an administrator.");
-    } else if (urlError === "AuthError") {
-      setError("Authentication failed. Please try again.");
-    }
-  }, [searchParams]);
 
   const handleGoogleLogin = async () => {
     setIsLoading(true);
@@ -125,9 +125,12 @@ export function LoginForm() {
               <label className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]" htmlFor="password">
                 Password
               </label>
-              <button type="button" className="text-xs font-medium text-[var(--color-primary)] hover:underline">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[var(--color-primary)] hover:underline"
+              >
                 Forgot password?
-              </button>
+              </Link>
             </div>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[var(--color-text-muted)]">
@@ -151,10 +154,10 @@ export function LoginForm() {
             </div>
           </div>
 
-          {error && (
+          {errorMessage && (
             <div className="p-3 rounded-md bg-red-50 border border-red-100 flex items-start gap-3">
               <div className="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 flex-shrink-0" />
-              <p className="text-sm text-red-600 leading-tight">{error}</p>
+              <p className="text-sm text-red-600 leading-tight">{errorMessage}</p>
             </div>
           )}
 
@@ -218,4 +221,3 @@ export function LoginForm() {
     </div>
   );
 }
-
