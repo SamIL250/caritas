@@ -767,6 +767,7 @@ export interface Database {
           gallery_images: Json
           fundraising_end_at: string | null
           donation_modal_description_html: string | null
+          sort_order: number
         }
         Insert: {
           id?: string
@@ -805,6 +806,7 @@ export interface Database {
           gallery_images?: Json
           fundraising_end_at?: string | null
           donation_modal_description_html?: string | null
+          sort_order?: number
         }
         Update: {
           id?: string
@@ -843,6 +845,7 @@ export interface Database {
           gallery_images?: Json
           fundraising_end_at?: string | null
           donation_modal_description_html?: string | null
+          sort_order?: number
         }
         Relationships: []
       }
@@ -1665,6 +1668,7 @@ export interface Database {
           contact_phone: string
           info_label: string
           info_url: string
+          locale_images: Json
           updated_at: string
           updated_by: string | null
         }
@@ -1679,6 +1683,7 @@ export interface Database {
           contact_phone?: string
           info_label?: string
           info_url?: string
+          locale_images?: Json
           updated_at?: string
           updated_by?: string | null
         }
@@ -1693,6 +1698,7 @@ export interface Database {
           contact_phone?: string
           info_label?: string
           info_url?: string
+          locale_images?: Json
           updated_at?: string
           updated_by?: string | null
         }

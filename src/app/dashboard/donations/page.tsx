@@ -28,6 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { createDonationSession } from "@/app/actions/stripe";
 import { recordManualDonation } from "@/app/actions/donations";
+import { reorderCommunityCampaigns } from "@/app/actions/community-campaigns";
 import { MediaPicker } from "@/components/dashboard/MediaPicker";
 import {
   PAYMENT_METHOD_LABELS,
@@ -63,6 +64,38 @@ function donationPaymentLabel(raw: string | null | undefined): string {
   return raw;
 }
 
+/** Compact RWF for dashboard cards while online payments are paused. */
+function formatCompactRwf(amount: number): string {
+  const n = Number.isFinite(amount) ? amount : 0;
+  if (Math.abs(n) < 1000) return `${n.toLocaleString()} RWF`;
+  try {
+    return `${new Intl.NumberFormat("en", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(n)} RWF`;
+  } catch {
+    if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M RWF`;
+    return `${(n / 1000).toFixed(1)}K RWF`;
+  }
+}
+
+function isYesDonatedRow(d: { stripe_metadata?: unknown; stripe_payment_intent_id?: string | null }) {
+  const meta = d.stripe_metadata;
+  if (meta && typeof meta === "object" && (meta as { source?: string }).source === "yes_donated") {
+    return true;
+  }
+  return Boolean(d.stripe_payment_intent_id?.startsWith("yes_donated_"));
+}
+
+function yesDonatedMethodLabel(d: { payment_method?: string | null; stripe_metadata?: unknown }) {
+  const meta = d.stripe_metadata;
+  const channel =
+    meta && typeof meta === "object" && typeof (meta as { channel?: unknown }).channel === "string"
+      ? String((meta as { channel: string }).channel)
+      : d.payment_method || "";
+  return donationPaymentLabel(channel);
+}
+
 function donorTypeLabel(raw: string | null | undefined): string {
   if (raw === "organization") return "Organisation";
   return "Individual";
@@ -74,8 +107,10 @@ function succeededDonationsForCommunityCampaign(donations: any[], campaignId: st
 
 function raisedForCommunityCampaign(donations: any[], campaignId: string): number {
   return succeededDonationsForCommunityCampaign(donations, campaignId).reduce((acc, d) => {
+    if (isYesDonatedRow(d)) return acc;
     const n = typeof d.amount === "number" ? d.amount : Number(d.amount);
-    return acc + (Number.isFinite(n) ? n : 0);
+    if (!Number.isFinite(n) || n <= 0) return acc;
+    return acc + n;
   }, 0);
 }
 
@@ -137,6 +172,7 @@ export default function DonationsPage() {
           .from("community_campaigns")
           .select("*")
           .eq("donations_enabled", true)
+          .order("sort_order", { ascending: true })
           .order("updated_at", { ascending: false }),
         supabase.from("donations").select("*").order("created_at", { ascending: false }),
         supabase.from("donation_campaigns").select("id,name"),
@@ -153,6 +189,25 @@ export default function DonationsPage() {
       console.error("Error loading donations data:", err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function moveCampaign(index: number, direction: -1 | 1) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= campaigns.length) return;
+    const next = [...campaigns];
+    const [row] = next.splice(index, 1);
+    next.splice(nextIndex, 0, row);
+    setCampaigns(next);
+    const result = await reorderCommunityCampaigns(next.map((c) => String(c.id)));
+    if (!result.success) {
+      setConfirmConfig({
+        title: "Could not reorder",
+        description: result.error,
+        onConfirm: () => setConfirmOpen(false),
+      });
+      setConfirmOpen(true);
+      void loadData();
     }
   }
 
@@ -308,7 +363,10 @@ export default function DonationsPage() {
     return "General donation";
   }
 
-  const succeededDonations = donations.filter((d) => d.status === "succeeded");
+  /** Exclude zero-amount Yes, Donated confirmations from raised totals. */
+  const succeededDonations = donations.filter(
+    (d) => d.status === "succeeded" && Number(d.amount) > 0 && !isYesDonatedRow(d),
+  );
   const communitySucceeded = succeededDonations.filter((d) => d.community_campaign_id);
   const nonCommunitySucceeded = succeededDonations.filter((d) => !d.community_campaign_id);
 
@@ -316,6 +374,7 @@ export default function DonationsPage() {
   const totalRaisedOther = nonCommunitySucceeded.reduce((acc, curr) => acc + curr.amount, 0);
   const communitySucceededCount = communitySucceeded.length;
   const activeCampaignsCount = campaigns.filter((c) => c.status === "published").length;
+  const yesDonatedRows = donations.filter((d) => isYesDonatedRow(d));
 
   const legacyRowCount = donations.filter(isLegacyDonationRow).length;
   const visibleHistoryRows = showLegacyDonationRows
@@ -352,14 +411,20 @@ export default function DonationsPage() {
                 </div>
               </div>
               <div className="mt-4">
-                <h3 className="text-2xl font-bold text-stone-800">{totalRaisedCommunity.toLocaleString()} RWF</h3>
+                <h3 className="text-2xl font-bold text-stone-800" title={`${totalRaisedCommunity.toLocaleString()} RWF`}>
+                  {formatCompactRwf(totalRaisedCommunity)}
+                </h3>
                 <p className="mt-1 text-xs font-medium text-stone-400">
                   From {communitySucceededCount} succeeded gifts linked to community campaigns
+                </p>
+                <p className="mt-1 text-[11px] text-stone-400">
+                  Exact: {totalRaisedCommunity.toLocaleString()} RWF · Online checkout is paused; site confirmations
+                  appear under Donation history.
                 </p>
                 {totalRaisedOther > 0 ? (
                   <p className="mt-2 text-[11px] leading-snug text-amber-800">
                     Other succeeded gifts (general or not linked to a community campaign):{" "}
-                    {totalRaisedOther.toLocaleString()} RWF ({nonCommunitySucceeded.length} records). These do not roll
+                    {formatCompactRwf(totalRaisedOther)} ({nonCommunitySucceeded.length} records). These do not roll
                     into fundraiser cards.
                   </p>
                 ) : null}
@@ -393,13 +458,24 @@ export default function DonationsPage() {
                 </div>
               </div>
               <div className="mt-4">
-                <h3 className="text-2xl font-bold text-stone-800">
-                  {communitySucceededCount > 0
-                    ? Math.round(totalRaisedCommunity / communitySucceededCount).toLocaleString()
-                    : 0}{" "}
-                  RWF
+                <h3
+                  className="text-2xl font-bold text-stone-800"
+                  title={
+                    communitySucceededCount > 0
+                      ? `${Math.round(totalRaisedCommunity / communitySucceededCount).toLocaleString()} RWF`
+                      : "0 RWF"
+                  }
+                >
+                  {formatCompactRwf(
+                    communitySucceededCount > 0
+                      ? Math.round(totalRaisedCommunity / communitySucceededCount)
+                      : 0,
+                  )}
                 </h3>
                 <p className="mt-1 text-xs font-medium text-stone-400">Mean gift to community campaigns (succeeded)</p>
+                <p className="mt-1 text-[11px] text-stone-400">
+                  Website “Yes, Donated” confirmations: {yesDonatedRows.length}
+                </p>
               </div>
             </Card>
           </div>
@@ -452,11 +528,10 @@ export default function DonationsPage() {
             </div>
           ) : activeTab === "campaigns" ? (
             <div className="grid gap-6 md:grid-cols-2">
-              {campaigns.map((campaign) => {
+              {campaigns.map((campaign, index) => {
                 const g = normalizeGallery(campaign.gallery_images);
-                const thumb =
-                  g[0]?.url ||
-                  (typeof campaign.featured_image_url === "string" ? campaign.featured_image_url : "");
+                /** Gallery only — never fall back to featured image after gallery is cleared. */
+                const thumb = g[0]?.url?.trim() || "";
                 const presets = presetsList(campaign.preset_amounts);
                 const raised = raisedForCommunityCampaign(donations, campaign.id);
                 const donors = succeededDonationsForCommunityCampaign(donations, campaign.id).length;
@@ -489,7 +564,25 @@ export default function DonationsPage() {
                             {(campaign.excerpt || "").trim() || "No short excerpt yet."}
                           </p>
                         </div>
-                        <div className="flex shrink-0 gap-1">
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label="Move campaign up"
+                            disabled={index === 0}
+                            onClick={() => void moveCampaign(index, -1)}
+                            className="rounded-md p-1 text-stone-400 hover:bg-stone-50 hover:text-stone-700 disabled:opacity-30"
+                          >
+                            <ChevronUp size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Move campaign down"
+                            disabled={index === campaigns.length - 1}
+                            onClick={() => void moveCampaign(index, 1)}
+                            className="rounded-md p-1 text-stone-400 hover:bg-stone-50 hover:text-stone-700 disabled:opacity-30"
+                          >
+                            <ChevronDown size={16} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => openGalleryEditor(campaign)}
@@ -600,6 +693,8 @@ export default function DonationsPage() {
               ) : null}
               <p className="border-b border-stone-100 bg-white px-6 py-2 text-[11px] text-stone-500">
                 Click a row to open statistics for that fundraiser, or general donations if no campaign is linked.
+                Rows marked <strong>Yes, Donated</strong> were auto-saved from the public site (method chosen at
+                confirm time).
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -643,16 +738,24 @@ export default function DonationsPage() {
                         <td className="px-6 py-4">
                           <div className="flex flex-col">
                             <span className="font-bold text-stone-800">{donation.donor_name || "Anonymous"}</span>
-                            <span className="text-[10px] font-semibold text-stone-500">
-                              {donorTypeLabel(donation.donor_type)}
-                              {donation.organization_name ? ` · ${donation.organization_name}` : ""}
-                            </span>
+                            {isYesDonatedRow(donation) ? (
+                              <span className="mt-0.5 inline-flex w-fit rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                                Yes, Donated
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-stone-500">
+                                {donorTypeLabel(donation.donor_type)}
+                                {donation.organization_name ? ` · ${donation.organization_name}` : ""}
+                              </span>
+                            )}
                             {donation.organization_contact_name ? (
                               <span className="text-[10px] text-stone-400">
                                 Contact: {donation.organization_contact_name}
                               </span>
                             ) : null}
-                            <span className="text-[10px] text-stone-400">{donation.donor_email || "No email"}</span>
+                            {!isYesDonatedRow(donation) ? (
+                              <span className="text-[10px] text-stone-400">{donation.donor_email || "No email"}</span>
+                            ) : null}
                             {donation.donor_phone ? (
                               <span className="text-[10px] text-stone-400">{donation.donor_phone}</span>
                             ) : null}
@@ -663,7 +766,9 @@ export default function DonationsPage() {
                         </td>
                         <td className="px-6 py-4">
                           <span className="text-xs font-medium text-stone-600">
-                            {donationPaymentLabel(donation.payment_method)}
+                            {isYesDonatedRow(donation)
+                              ? yesDonatedMethodLabel(donation)
+                              : donationPaymentLabel(donation.payment_method)}
                           </span>
                         </td>
                         <td className="max-w-[200px] px-6 py-4">
@@ -673,10 +778,14 @@ export default function DonationsPage() {
                         </td>
                         <td className="px-6 py-4">
                           <span className="font-bold text-stone-800">
-                            {donation.amount.toLocaleString()} {donation.currency}
+                            {isYesDonatedRow(donation) || Number(donation.amount) === 0
+                              ? "—"
+                              : `${formatCompactRwf(Number(donation.amount))}`}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-xs font-bold">{donation.status}</td>
+                        <td className="px-6 py-4 text-xs font-bold">
+                          {isYesDonatedRow(donation) ? "confirmed" : donation.status}
+                        </td>
                         <td className="px-6 py-4 text-xs text-stone-400">
                           {new Date(donation.created_at).toLocaleString(undefined, {
                             dateStyle: "medium",

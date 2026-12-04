@@ -478,3 +478,34 @@ export async function moderateCommunityCampaignComment(
     return { error: e instanceof Error ? e.message : "Failed to moderate comment." };
   }
 }
+
+/** Persist campaign display order for public /campaigns and the donation cause picker. */
+export async function reorderCommunityCampaigns(
+  orderedIds: string[],
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    const { supabase } = await requireStaff();
+    const ids = orderedIds.filter((id) => typeof id === "string" && id.length > 0);
+    if (ids.length === 0) return { success: false, error: "No campaigns to reorder." };
+
+    const updates = ids.map((id, index) =>
+      supabase
+        .from("community_campaigns")
+        .update({ sort_order: index * 10, updated_at: new Date().toISOString() })
+        .eq("id", id),
+    );
+    const results = await Promise.all(updates);
+    const failed = results.find((r) => r.error);
+    if (failed?.error) return { success: false, error: failed.error.message };
+
+    revalidatePath("/campaigns");
+    revalidatePath("/dashboard/donations");
+    revalidatePath("/dashboard/community-campaigns");
+    return { success: true };
+  } catch (e: unknown) {
+    return {
+      success: false,
+      error: e instanceof Error ? e.message : "Failed to reorder campaigns.",
+    };
+  }
+}

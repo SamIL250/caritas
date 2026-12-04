@@ -96,13 +96,17 @@ export function GivingSettingsForm({ initial }: { initial: DonationGivingSetting
         </div>
 
         <div>
-          <Label>Message</Label>
+          <Label>Message (optional)</Label>
           <textarea
             className={fieldClass}
-            rows={4}
+            rows={3}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
+            placeholder="Leave blank for a minimal how-to-give screen"
           />
+          <p className="mt-1 text-[11px] text-stone-400">
+            Shown under the title. Leave empty if payment options alone are enough.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

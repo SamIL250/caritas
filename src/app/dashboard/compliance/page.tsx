@@ -1,6 +1,6 @@
 import React from "react";
 import { Topbar } from "@/components/layout/Topbar";
-import { getComplianceNoticeSettings } from "@/lib/compliance-notice";
+import { getComplianceNoticeSettings } from "@/lib/compliance-notice-data";
 import { createClient } from "@/lib/supabase/server";
 import { ComplianceNoticeForm } from "./ComplianceNoticeForm";
 

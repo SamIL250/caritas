@@ -2,7 +2,10 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
-import type { DonationPaymentMethod } from "@/lib/donation-payment-methods";
+import type {
+  DonationPaymentMethod,
+  DonationReachMethod,
+} from "@/lib/donation-payment-methods";
 
 export async function recordManualDonation(data: {
   amount: number;
@@ -107,5 +110,50 @@ export async function recordPendingOfflineDonation(data: {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Error recording pending offline donation:", err);
     return { error: message };
+  }
+}
+
+/** Public “Yes, Donated” confirmation from the how-to-give flow (offline hierarchy). */
+export async function recordYesDonatedClick(data: {
+  paymentMethod: DonationReachMethod;
+  causeName: string;
+  donatePath: "general" | "project";
+  communityCampaignId?: string | null;
+}) {
+  const supabase = createAdminClient();
+  const method = data.paymentMethod;
+  const ref = `yes_donated_${method}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+  try {
+    const { error } = await supabase.from("donations").insert({
+      amount: 0,
+      currency: "RWF",
+      donor_name: "Website confirmation",
+      donor_email: null,
+      donor_message: `Yes, Donated — ${data.causeName}`,
+      donor_type: "individual",
+      community_campaign_id: data.communityCampaignId || null,
+      campaign_id: null,
+      status: "pending",
+      payment_method: method,
+      stripe_payment_intent_id: ref,
+      stripe_metadata: {
+        source: "yes_donated",
+        channel: method,
+        causeName: data.causeName,
+        donatePath: data.donatePath,
+        confirmedAt: new Date().toISOString(),
+      } as Record<string, unknown>,
+    });
+
+    if (error) throw error;
+
+    revalidatePath("/donations");
+    revalidatePath("/dashboard/donations");
+    return { success: true as const };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Error recording Yes, Donated click:", err);
+    return { error: message, success: false as const };
   }
 }

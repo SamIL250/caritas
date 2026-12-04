@@ -33,7 +33,11 @@ export function CampaignFullStory({ html }: { html: string }) {
 
   if (!html.trim()) {
     return (
-      <section aria-labelledby="campaign-full-story-heading" className="campaign-full-story-section">
+      <section
+        id="campaign-story"
+        aria-labelledby="campaign-full-story-heading"
+        className="campaign-full-story-section"
+      >
         <hr className="campaign-full-story-rule" />
         <h2 id="campaign-full-story-heading" className="campaign-full-story-heading">
           Full story
@@ -52,7 +56,11 @@ export function CampaignFullStory({ html }: { html: string }) {
   }
 
   return (
-    <section aria-labelledby="campaign-full-story-heading" className="campaign-full-story-section min-w-0">
+    <section
+      id="campaign-story"
+      aria-labelledby="campaign-full-story-heading"
+      className="campaign-full-story-section min-w-0"
+    >
       <hr className="campaign-full-story-rule" />
       <h2 id="campaign-full-story-heading" className="campaign-full-story-heading">
         Full story

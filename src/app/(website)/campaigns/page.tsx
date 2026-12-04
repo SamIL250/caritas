@@ -18,6 +18,7 @@ export default async function CampaignsIndexPage() {
       .from("community_campaigns")
       .select("*")
       .eq("status", "published")
+      .order("sort_order", { ascending: true })
       .order("published_at", { ascending: false }),
     supabase.from("community_campaign_categories").select("id, name, slug"),
   ]);

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
   COMPLIANCE_NOTICE_DEFAULTS,
+  parseComplianceLocaleImages,
+  type ComplianceLocaleImage,
   type ComplianceNoticeSettings,
 } from "@/lib/compliance-notice";
 
@@ -71,6 +73,10 @@ function requiredText(value: string, fallback: string): string {
   return trimmed.length > 0 ? trimmed : fallback;
 }
 
+function sanitizeLocaleImages(raw: ComplianceLocaleImage[]): ComplianceLocaleImage[] {
+  return parseComplianceLocaleImages(raw).filter((item) => item.code !== "en");
+}
+
 export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUpdate) {
   const supabase = await createClient();
   const {
@@ -81,7 +87,8 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     return { error: "You need to be signed in to change this notice.", success: false as const };
   }
 
-  const next = {
+  const locale_images = sanitizeLocaleImages(payload.locale_images || []);
+  const base = {
     enabled: payload.enabled === true,
     title: requiredText(payload.title, COMPLIANCE_NOTICE_DEFAULTS.title),
     image_url: requiredText(payload.image_url, COMPLIANCE_NOTICE_DEFAULTS.image_url),
@@ -94,6 +101,7 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     updated_at: new Date().toISOString(),
     updated_by: user.id,
   };
+  const next = { ...base, locale_images };
 
   const { data: existing } = await supabase
     .from("compliance_notice_settings")
@@ -101,16 +109,27 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     .limit(1)
     .maybeSingle();
 
-  if (!existing) {
-    const { error } = await supabase.from("compliance_notice_settings").insert(next);
-    if (error) return { error: error.message, success: false as const };
-  } else {
-    const { error } = await supabase
-      .from("compliance_notice_settings")
-      .update(next)
-      .eq("id", existing.id);
-    if (error) return { error: error.message, success: false as const };
+  async function write(row: Record<string, unknown>) {
+    if (!existing) {
+      return supabase.from("compliance_notice_settings").insert(row);
+    }
+    return supabase.from("compliance_notice_settings").update(row).eq("id", existing.id);
   }
+
+  let { error } = await write(next);
+  if (error && /locale_images/i.test(error.message)) {
+    ({ error } = await write(base));
+    if (!error) {
+      revalidatePath("/");
+      revalidatePath("/dashboard/compliance");
+      return {
+        success: false as const,
+        error:
+          "Saved the main banner, but language posters need a database update. Run migration 20261204140000_compliance_locale_images.sql in Supabase, then save again.",
+      };
+    }
+  }
+  if (error) return { error: error.message, success: false as const };
 
   revalidatePath("/");
   revalidatePath("/dashboard/compliance");

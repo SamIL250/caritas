@@ -142,7 +142,7 @@ import {
   getMergedTypographySettings,
 } from "@/lib/site-settings";
 import { getMaintenanceSettings } from "@/lib/maintenance";
-import { getComplianceNoticeSettings } from "@/lib/compliance-notice";
+import { getComplianceNoticeSettings } from "@/lib/compliance-notice-data";
 import { HomepageComplianceNotice } from "@/components/website/HomepageComplianceNotice";
 import { MaintenanceScreen } from "@/components/website/MaintenanceScreen";
 import { buildTypographyCss } from "@/lib/typography-settings";

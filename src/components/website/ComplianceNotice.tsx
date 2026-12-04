@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { ComplianceNoticeSettings } from "@/lib/compliance-notice";
+import { useEffect, useMemo, useState } from "react";
+import {
+  complianceFooterForLocale,
+  compliancePosterOptions,
+  type ComplianceNoticeSettings,
+} from "@/lib/compliance-notice";
 import "./compliance-notice.css";
 
 type Props = {
@@ -16,6 +20,14 @@ function phoneHref(phone: string): string {
 
 export function ComplianceNotice({ settings, preview = false }: Props) {
   const [open, setOpen] = useState(true);
+  const posters = useMemo(() => compliancePosterOptions(settings), [settings]);
+  const [localeCode, setLocaleCode] = useState(posters[0]?.code || "en");
+
+  useEffect(() => {
+    if (!posters.some((p) => p.code === localeCode)) {
+      setLocaleCode(posters[0]?.code || "en");
+    }
+  }, [posters, localeCode]);
 
   useEffect(() => {
     if (preview || !open) return;
@@ -26,10 +38,16 @@ export function ComplianceNotice({ settings, preview = false }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, preview]);
 
-  const email = settings.contact_email.trim();
-  const phone = settings.contact_phone.trim();
-  const reportLabel = settings.report_label.trim().replace(/^You can\s+/i, "");
+  const activePoster = posters.find((p) => p.code === localeCode) || posters[0];
+  const footer = useMemo(
+    () => complianceFooterForLocale(settings, localeCode),
+    [settings, localeCode],
+  );
+  const email = footer.contact_email;
+  const phone = footer.contact_phone;
+  const reportLabel = footer.report_label.replace(/^You can\s+/i, "");
   const showFoot = Boolean(email || phone || reportLabel);
+  const showSwitcher = posters.length > 1;
 
   return (
     <div
@@ -48,20 +66,45 @@ export function ComplianceNotice({ settings, preview = false }: Props) {
         </button>
         <div className="cr-notice-head">
           <p className="cr-notice-title">{settings.title}</p>
-          <button
-            type="button"
-            className="cr-notice-close"
-            aria-label="Close notice"
-            onClick={() => setOpen(false)}
-          >
-            ×
-          </button>
+          <div className="cr-notice-head-actions">
+            {showSwitcher ? (
+              <label className="cr-notice-lang">
+                <span className="sr-only">Banner language</span>
+                <select
+                  value={localeCode}
+                  onChange={(event) => setLocaleCode(event.target.value)}
+                  aria-label="Switch banner language"
+                >
+                  {posters.map((poster) => (
+                    <option key={poster.code} value={poster.code}>
+                      {poster.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <button
+              type="button"
+              className="cr-notice-close"
+              aria-label="Close notice"
+              onClick={() => setOpen(false)}
+            >
+              ×
+            </button>
+          </div>
         </div>
         <div className="cr-notice-body">
-          <img className="cr-notice-image" src={settings.image_url} alt={settings.image_alt} />
+          {activePoster ? (
+            <img
+              key={activePoster.code}
+              className="cr-notice-image"
+              src={activePoster.image_url}
+              alt={activePoster.image_alt || settings.image_alt}
+            />
+          ) : null}
         </div>
         {showFoot ? (
-          <div className="cr-notice-foot">
+          <div className="cr-notice-foot" key={`foot-${localeCode}`}>
             {reportLabel ? <p className="cr-notice-report">{reportLabel}</p> : null}
             <div className="cr-notice-contacts">
               {email ? <a href={`mailto:${email}`}>{email}</a> : null}

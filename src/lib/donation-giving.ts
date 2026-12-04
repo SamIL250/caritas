@@ -12,8 +12,7 @@ export const DONATION_GIVING_DEFAULTS: DonationGivingSettings = {
   id: null,
   online_payments_enabled: false,
   title: "How to give",
-  message:
-    "Online payments are not open yet. Please contact us, or send your donation with MTN Mobile Money using the details below. Mention which cause your gift is for.",
+  message: "",
   contact_email: "info@caritasrwanda.org",
   contact_phone: "(+250) 252 574 344",
   mtn_code: "",
@@ -37,7 +36,13 @@ export function parseDonationGivingSettings(row: unknown): DonationGivingSetting
     id: typeof src.id === "string" ? src.id : null,
     online_payments_enabled: src.online_payments_enabled === true,
     title: textOr(src.title, DONATION_GIVING_DEFAULTS.title),
-    message: textOr(src.message, DONATION_GIVING_DEFAULTS.message),
+    /** Allow empty message; strip legacy “online payments are not open” boilerplate. */
+    message: (() => {
+      const raw = typeof src.message === "string" ? src.message.trim() : "";
+      if (!raw) return "";
+      if (/online payments are not open/i.test(raw)) return "";
+      return raw;
+    })(),
     contact_email: typeof src.contact_email === "string" ? src.contact_email.trim() : "",
     contact_phone: typeof src.contact_phone === "string" ? src.contact_phone.trim() : "",
     mtn_code: typeof src.mtn_code === "string" ? normalizeMtnCode(src.mtn_code) : "",

@@ -59,7 +59,11 @@ const PAY_METHOD_ICONS: Record<DonationPaymentMethod, typeof CreditCard> = {
   bank_transfer: Landmark,
   mtn_momo: Smartphone,
   airtel_money: Wifi,
+  card_contact: CreditCard,
+  paypal: Wifi,
 };
+
+type DonatePath = "general" | "project";
 
 function ModalGridImage({ src, alt }: { src: string; alt: string }) {
   const [loaded, setLoaded] = useState(false);
@@ -112,20 +116,18 @@ function campaignExcerpt(c: Record<string, unknown>): string {
   return plain.length > 140 ? `${plain.slice(0, 137)}…` : plain;
 }
 
-const GENERAL_CAUSE = {
-  id: null,
-  name: "General Donation",
-  description: "Support our overall mission across Rwanda.",
-  description_html: null as string | null,
-  gallery_images: [] as GalleryItem[],
-  fundraising_end_at: null as string | null,
-  frequency_one_time: true,
-  frequency_weekly: false,
-  frequency_monthly: true,
-  frequency_every_n_months: null as number | null,
-  frequency_every_n_years: null as number | null,
-  recurring_commitment_months: null as number | null,
-};
+/** Deduplicate published campaigns by id (CMS is the single source of truth). */
+function uniqueCampaigns(list: Record<string, unknown>[]): Record<string, unknown>[] {
+  const seen = new Set<string>();
+  const out: Record<string, unknown>[] = [];
+  for (const row of list) {
+    const id = typeof row.id === "string" ? row.id : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(row);
+  }
+  return out;
+}
 
 export default function DonationModal({
   isOpen,
@@ -139,6 +141,7 @@ export default function DonationModal({
   const [submitting, setSubmitting] = useState(false);
   const [campaigns, setCampaigns] = useState<Record<string, unknown>[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Record<string, unknown> | null>(null);
+  const [donatePath, setDonatePath] = useState<DonatePath>("general");
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [amount, setAmount] = useState<string>("");
   const [donorName, setDonorName] = useState("");
@@ -171,11 +174,8 @@ export default function DonationModal({
   }
 
   function handleCloseClick() {
-    if (amount || donorName || donorEmail || organizationName || phone || address || donorMessage) {
-      setShowCloseConfirm(true);
-    } else {
-      onClose();
-    }
+    /** Always confirm before leaving the donation flow. */
+    setShowCloseConfirm(true);
   }
 
   const flowSteps = useMemo((): FlowStep[] => {
@@ -198,30 +198,23 @@ export default function DonationModal({
     [selectedCampaign]
   );
 
-  /** Collect ALL gallery images from every campaign for the left image panel */
-  const allCampaignImages = useMemo(() => {
-    const images: { url: string; alt: string; id: string }[] = [];
-    for (const c of campaigns) {
-      const g = parseGallery(c.gallery_images);
-      const name = String(c.name || '');
-      for (const img of g) {
-        if (img.url) {
-          images.push({ url: img.url, alt: img.alt || name, id: `${String(c.id)}-${images.length}` });
-        }
-      }
-    }
-    if (images.length === 0 && !loading) {
-      /* Placeholder gradient tiles when no campaigns have images */
-      for (let i = 0; i < 6; i++) {
-        images.push({
-          url: '',
-          alt: 'Support our mission',
-          id: `placeholder-${i}`,
-        });
-      }
-    }
-    return images;
-  }, [campaigns, loading]);
+  /**
+   * Left panel images only for a specific project that has a gallery.
+   * General / local / empty galleries → no image panel (form goes full width).
+   */
+  const projectPanelImages = useMemo(() => {
+    if (donatePath !== "project" || !selectedCampaign?.id) return [];
+    const name = String(selectedCampaign.name || "Campaign");
+    return gallery
+      .filter((img) => Boolean(img.url?.trim()))
+      .map((img, i) => ({
+        url: img.url,
+        alt: img.alt || name,
+        id: `${String(selectedCampaign.id)}-${i}`,
+      }));
+  }, [donatePath, selectedCampaign, gallery]);
+
+  const showImagePanel = projectPanelImages.length > 0;
 
   const freqChoices = useMemo(() => {
     if (!selectedCampaign?.id) {
@@ -290,6 +283,7 @@ export default function DonationModal({
         setGalleryIndex(0);
         setError(null);
         setSelectedCampaign(null);
+        setDonatePath("general");
       }, 280);
       return () => clearTimeout(t);
     }
@@ -310,24 +304,36 @@ export default function DonationModal({
     setAcceptedPrivacy(false);
     setAcceptedTerms(false);
     setGalleryIndex(0);
+    setDonatePath("general");
 
     void (async () => {
       const supabase = createClient();
       setLoading(true);
       try {
-        const [campaignResult, givingResult] = await Promise.all([
-          supabase
+        const givingPromise = supabase
+          .from("donation_giving_settings")
+          .select("id, online_payments_enabled, title, message, contact_email, contact_phone, mtn_code")
+          .limit(1)
+          .maybeSingle();
+
+        let campaignResult = await supabase
+          .from("community_campaigns")
+          .select("*")
+          .eq("donations_enabled", true)
+          .eq("status", "published")
+          .order("sort_order", { ascending: true })
+          .order("published_at", { ascending: false });
+
+        if (campaignResult.error && /sort_order/i.test(campaignResult.error.message)) {
+          campaignResult = await supabase
             .from("community_campaigns")
             .select("*")
             .eq("donations_enabled", true)
             .eq("status", "published")
-            .order("published_at", { ascending: false }),
-          supabase
-            .from("donation_giving_settings")
-            .select("id, online_payments_enabled, title, message, contact_email, contact_phone, mtn_code")
-            .limit(1)
-            .maybeSingle(),
-        ]);
+            .order("published_at", { ascending: false });
+        }
+
+        const givingResult = await givingPromise;
 
         if (campaignResult.error) throw campaignResult.error;
 
@@ -337,8 +343,8 @@ export default function DonationModal({
         setGiving(givingSettings);
         const paymentsOn = givingSettings.online_payments_enabled;
 
-        const list = ((campaignResult.data || []) as Record<string, unknown>[]).map(
-          mapCommunityCampaignToModalRow,
+        const list = uniqueCampaigns(
+          ((campaignResult.data || []) as Record<string, unknown>[]).map(mapCommunityCampaignToModalRow),
         );
         setCampaigns(list);
 
@@ -346,13 +352,16 @@ export default function DonationModal({
           const found = list.find((c) => String(c.id) === String(initialCampaignId));
           if (found) {
             setSelectedCampaign(found);
+            setDonatePath("project");
             setPhase(paymentsOn ? "detail" : "reach");
           } else {
-            setSelectedCampaign({ ...GENERAL_CAUSE });
+            setSelectedCampaign(list[0] ?? null);
+            setDonatePath(list[0]?.id ? "project" : "general");
             setPhase("pick");
           }
         } else {
-          setSelectedCampaign({ ...GENERAL_CAUSE });
+          setSelectedCampaign(list[0] ?? null);
+          setDonatePath(list[0]?.id ? "project" : "general");
           setPhase("pick");
         }
       } catch (err) {
@@ -366,17 +375,17 @@ export default function DonationModal({
 
   function goNextFromPick() {
     setError(null);
-    if (selectedCampaign?.id) {
-      if (isFundraisingEnded(selectedCampaign.fundraising_end_at as string | null)) {
-        setError("This campaign is no longer accepting donations.");
-        return;
-      }
-      setGalleryIndex(0);
-      setPhase(giving.online_payments_enabled ? "detail" : "reach");
-    } else {
-      setFrequencyId(frequencyChoicesForCampaign(null)[0]?.id ?? "one_time");
-      setPhase(giving.online_payments_enabled ? "gift" : "reach");
+    if (!selectedCampaign?.id) {
+      setError("Please choose a cause to continue.");
+      return;
     }
+    if (isFundraisingEnded(selectedCampaign.fundraising_end_at as string | null)) {
+      setError("This campaign is no longer accepting donations.");
+      return;
+    }
+    setDonatePath("project");
+    setGalleryIndex(0);
+    setPhase(giving.online_payments_enabled ? "detail" : "reach");
     scrollFormTop();
   }
 
@@ -599,7 +608,7 @@ export default function DonationModal({
     return 'dimg dimg-sm';
   }
 
-  const displayImages = allCampaignImages.slice(0, 12);
+  const displayImages = projectPanelImages.slice(0, 12);
 
   return (
     <AnimatePresence>
@@ -611,8 +620,9 @@ export default function DonationModal({
           exit={{ opacity: 0 }}
         >
           <div className="donation-modal-container">
-            <div className="donation-modal-content">
-              {/* ─── Image Panel (Left 60%) ─── */}
+            <div className={`donation-modal-content${showImagePanel ? "" : " is-form-only"}`}>
+              {/* ─── Image Panel: only for specific projects with gallery images ─── */}
+              {showImagePanel ? (
               <div className="donation-modal-image-panel">
                 <div className="dimg-grid">
                   {displayImages.map((img, i) => (
@@ -687,8 +697,9 @@ export default function DonationModal({
                   <p>Your generosity transforms lives every day.</p>
                 </div>
               </div>
+              ) : null}
 
-              {/* ─── Form Area (Right 40%) ─── */}
+              {/* ─── Form Area (full width when no project gallery) ─── */}
               <div 
                 className="donation-modal-form-area relative" 
                 ref={formAreaRef} 
@@ -784,35 +795,14 @@ export default function DonationModal({
                       <div className="loading-state">
                         <Loader2 className="animate-spin" size={32} />
                       </div>
+                    ) : campaigns.length === 0 ? (
+                      <p className="step-description">No donation causes are published yet.</p>
                     ) : (
                       <div className="campaign-selection">
-                        <button
-                          type="button"
-                          className={`campaign-card ${!selectedCampaign?.id ? "selected" : ""}`}
-                          onClick={() => {
-                            setSelectedCampaign({ ...GENERAL_CAUSE });
-                            setError(null);
-                            if (!giving.online_payments_enabled) {
-                              setPhase("reach");
-                              scrollFormTop();
-                            }
-                          }}
-                        >
-                          <div className="card-check">
-                            <Check size={14} />
-                          </div>
-                          <div className="card-icon">
-                            <Heart size={20} />
-                          </div>
-                          <div className="card-text">
-                            <h4>General Donation</h4>
-                            <p>{GENERAL_CAUSE.description}</p>
-                          </div>
-                        </button>
-
                         {campaigns.map((campaign) => {
                           const id = campaign.id as string;
                           const cEnded = isFundraisingEnded(campaign.fundraising_end_at as string | null);
+                          const isGeneral = /general/i.test(String(campaign.name || ""));
                           return (
                             <button
                               key={id}
@@ -824,6 +814,7 @@ export default function DonationModal({
                               onClick={() => {
                                 if (cEnded) return;
                                 setSelectedCampaign(campaign);
+                                setDonatePath("project");
                                 setError(null);
                                 if (!giving.online_payments_enabled) {
                                   setPhase("reach");
@@ -835,7 +826,7 @@ export default function DonationModal({
                                 <Check size={14} />
                               </div>
                               <div className="card-icon">
-                                <CreditCard size={20} />
+                                {isGeneral ? <Heart size={20} /> : <CreditCard size={20} />}
                               </div>
                               <div className="card-text">
                                 <h4>{String(campaign.name)}</h4>
@@ -852,18 +843,20 @@ export default function DonationModal({
                       </div>
                     )}
 
+                    {error && phase === "pick" ? (
+                      <div className="donation-error-msg" style={{ marginTop: "1rem" }}>
+                        {error}
+                      </div>
+                    ) : null}
+
                     <div className="step-actions">
                       <button
                         type="button"
                         className="btn-donation-next"
                         onClick={goNextFromPick}
-                        disabled={loading}
+                        disabled={loading || !selectedCampaign?.id}
                       >
-                        {selectedCampaign?.id
-                          ? giving.online_payments_enabled
-                            ? "View campaign"
-                            : "See how to give"
-                          : "Continue"}{" "}
+                        {giving.online_payments_enabled ? "View campaign" : "See how to give"}{" "}
                         <ChevronRight size={18} />
                       </button>
                     </div>
@@ -1464,7 +1457,16 @@ export default function DonationModal({
                   >
                     <DonationReachOut
                       settings={giving}
-                      causeName={String(selectedCampaign?.name || "General Donation")}
+                      causeName={String(selectedCampaign?.name || "Donation")}
+                      donatePath={selectedCampaign?.id ? "project" : "general"}
+                      communityCampaignId={
+                        selectedCampaign?.id ? String(selectedCampaign.id) : null
+                      }
+                      detailsHref={
+                        typeof selectedCampaign?.slug === "string" && selectedCampaign.slug
+                          ? `/campaigns/${selectedCampaign.slug}`
+                          : null
+                      }
                       onDone={onClose}
                     />
                   </motion.div>
@@ -1544,7 +1546,7 @@ export default function DonationModal({
                     Cancel donation?
                   </h2>
                   <p id="donation-cancel-desc" className="donation-cancel-copy">
-                    You have entered some information. Leaving now will discard your gift details.
+                    Leave the donation flow? You can reopen it any time from Donate or a campaign page.
                   </p>
 
                   <div className="donation-cancel-actions">

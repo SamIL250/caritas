@@ -34,22 +34,31 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
   const pathname = usePathname();
   const tickingRef = useRef(false);
 
-  const closeNav = useCallback(() => {
+  const closeNav = useCallback((opts?: { suppressHover?: boolean }) => {
     setMobileMenuOpen(false);
     setOpenSub(null);
-    setSuppressDropdowns(true);
+    /** Only briefly suppress CSS :hover after a click so sticky hover does not linger. */
+    if (opts?.suppressHover !== false) {
+      setSuppressDropdowns(true);
+    }
   }, []);
 
+  /** Soft navigations must re-enable hover menus; hard refresh used to be the only reset. */
   useEffect(() => {
-    const frameId = requestAnimationFrame(closeNav);
-    return () => cancelAnimationFrame(frameId);
-  }, [pathname, closeNav]);
+    setMobileMenuOpen(false);
+    setOpenSub(null);
+    setSuppressDropdowns(false);
+  }, [pathname]);
 
   useEffect(() => {
-    const onHashChange = () => closeNav();
+    const onHashChange = () => {
+      setMobileMenuOpen(false);
+      setOpenSub(null);
+      setSuppressDropdowns(false);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [closeNav]);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -150,6 +159,7 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
           id="site-primary-nav"
           className={mobileMenuOpen ? 'nav--open' : undefined}
           aria-label="Primary"
+          onMouseEnter={() => setSuppressDropdowns(false)}
           onMouseLeave={() => setSuppressDropdowns(false)}
         >
           <ul>
@@ -163,7 +173,7 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
                       e.preventDefault();
                       toggleSub('about');
                     } else {
-                      closeNav();
+                      closeNav({ suppressHover: true });
                     }
                   }}
                 >

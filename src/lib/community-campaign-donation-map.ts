@@ -8,11 +8,17 @@ export function normalizePresetAmounts(raw: unknown): number[] {
 
 export function mapCommunityCampaignToModalRow(c: Record<string, unknown>): Record<string, unknown> {
   const galleryRaw = c.gallery_images;
-  const hasGallery = Array.isArray(galleryRaw) && galleryRaw.length > 0;
-  const featured =
-    typeof c.featured_image_url === "string" && String(c.featured_image_url).trim()
-      ? String(c.featured_image_url).trim()
-      : "";
+  /** Only explicit gallery images — never fall back to featured_image_url. */
+  const gallery_images =
+    Array.isArray(galleryRaw) && galleryRaw.length > 0
+      ? galleryRaw.filter(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            typeof (item as { url?: unknown }).url === "string" &&
+            String((item as { url: string }).url).trim().length > 0,
+        )
+      : [];
 
   const modalHtml =
     typeof c.donation_modal_description_html === "string" && c.donation_modal_description_html.trim()
@@ -23,10 +29,11 @@ export function mapCommunityCampaignToModalRow(c: Record<string, unknown>): Reco
 
   return {
     id: c.id,
+    slug: typeof c.slug === "string" ? c.slug : "",
     name: c.title,
     description: typeof c.excerpt === "string" ? c.excerpt : "",
     description_html: modalHtml,
-    gallery_images: hasGallery ? galleryRaw : featured ? [{ url: featured, alt: c.image_alt || "" }] : [],
+    gallery_images,
     fundraising_end_at: c.fundraising_end_at ?? null,
     preset_amounts: normalizePresetAmounts(c.preset_amounts),
     goal_amount: c.goal_amount ?? null,
@@ -37,5 +44,6 @@ export function mapCommunityCampaignToModalRow(c: Record<string, unknown>): Reco
     frequency_every_n_months: c.frequency_every_n_months ?? null,
     frequency_every_n_years: c.frequency_every_n_years ?? null,
     recurring_commitment_months: c.recurring_commitment_months ?? null,
+    sort_order: typeof c.sort_order === "number" ? c.sort_order : 0,
   };
 }

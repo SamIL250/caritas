@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { sortByPublishedNewest } from "@/lib/content-sort";
 import { effectiveNewsDepartmentSlug, formatPublishedDate, type NewsArticleRow } from "@/lib/news";
@@ -147,7 +148,8 @@ function newsPreviewItem(row: NewsArticleRow): NavMegaPreviewItem {
   };
 }
 
-export async function fetchNavMegaMenuData(): Promise<NavMegaMenuData> {
+/** Cached per request — layout used to re-fetch this on every soft navigation. */
+export const fetchNavMegaMenuData = cache(async (): Promise<NavMegaMenuData> => {
   const supabase = await createClient();
 
   const [programCategories, newsRes, publicationsRes, testimonies] = await Promise.all([
@@ -156,12 +158,14 @@ export async function fetchNavMegaMenuData(): Promise<NavMegaMenuData> {
       .from("news_articles")
       .select("id, title, slug, image_url, published_at, department_id, category, status")
       .eq("status", "published")
-      .order("published_at", { ascending: false }),
+      .order("published_at", { ascending: false })
+      .limit(80),
     supabase
       .from("publications")
       .select("id, title, slug, cover_image_url, published_at, category, status, is_locked")
       .eq("status", "published")
-      .order("published_at", { ascending: false }),
+      .order("published_at", { ascending: false })
+      .limit(80),
     fetchPublishedTestimonies(),
   ]);
 
@@ -223,4 +227,4 @@ export async function fetchNavMegaMenuData(): Promise<NavMegaMenuData> {
   });
 
   return { news, publications: publicationsMenu };
-}
+});

@@ -10425,7 +10425,17 @@ a.diocese-card.diocese-card--special {
     overflow: hidden;
 }
 
-/* Image Panel (Left 60%) */
+.donation-modal-content.is-form-only {
+    justify-content: center;
+}
+
+.donation-modal-content.is-form-only .donation-modal-form-area {
+    width: 100% !important;
+    max-width: 40rem;
+    margin: 0 auto;
+}
+
+/* Image Panel (Left 60%) — only when a specific project has gallery images */
 .donation-modal-image-panel {
     width: 60%;
     min-width: 0;
@@ -11422,6 +11432,16 @@ a.diocese-card.diocese-card--special {
     overflow: hidden !important;
 }
 
+.donation-modal-content.is-form-only {
+    justify-content: center;
+}
+
+.donation-modal-content.is-form-only .donation-modal-form-area {
+    width: 100% !important;
+    max-width: 40rem;
+    margin: 0 auto;
+}
+
 .donation-modal-image-panel {
     width: 60%;
     min-width: 0;
@@ -11765,6 +11785,16 @@ a.diocese-card.diocese-card--special {
     max-height: none;
     /* Single scroll owner = form pane (fixes touchpad two-finger scroll) */
     overflow: hidden !important;
+}
+
+.donation-modal-content.is-form-only {
+    justify-content: center;
+}
+
+.donation-modal-content.is-form-only .donation-modal-form-area {
+    width: 100% !important;
+    max-width: 40rem;
+    margin: 0 auto;
 }
 
 .donation-modal-image-panel {

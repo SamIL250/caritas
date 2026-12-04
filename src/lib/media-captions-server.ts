@@ -9,13 +9,18 @@ function registerCaptionKey(map: Map<string, string>, key: string, caption: stri
   map.set(key.trim(), caption);
 }
 
-/** All media captions for the current request (deduped via React cache). */
+/**
+ * Captioned media only (skip empty captions) — still request-cached.
+ * Avoids shipping the entire media library into every public page payload.
+ */
 export const loadAllMediaCaptions = cache(async (): Promise<Map<string, string>> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("media")
     .select("url, storage_path, caption")
-    .is("deleted_at", null);
+    .is("deleted_at", null)
+    .not("caption", "is", null)
+    .neq("caption", "");
 
   if (error) throw new Error(error.message);
 

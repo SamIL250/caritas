@@ -4,13 +4,20 @@ export type DonationPaymentMethod =
   | "stripe"
   | "bank_transfer"
   | "mtn_momo"
-  | "airtel_money";
+  | "airtel_money"
+  | "card_contact"
+  | "paypal";
+
+/** Reach-out / manual checkout methods while online payments are paused. */
+export type DonationReachMethod = "mtn_momo" | "card_contact" | "bank_transfer" | "paypal";
 
 export const PAYMENT_METHOD_LABELS: Record<DonationPaymentMethod, string> = {
   stripe: "Card (Stripe)",
   bank_transfer: "Bank transfer",
   mtn_momo: "MTN MoMo",
   airtel_money: "Airtel Money",
+  card_contact: "Visa / Mastercard",
+  paypal: "PayPal",
 };
 
 /** Short sublines under each payment option in the donation modal. */
@@ -19,6 +26,22 @@ export const PAYMENT_METHOD_HINTS: Record<DonationPaymentMethod, string> = {
   bank_transfer: "Deposit or wire to our account",
   mtn_momo: "Mobile Money wallet",
   airtel_money: "Airtel Money wallet",
+  card_contact: "We guide you by phone or email",
+  paypal: "We share PayPal details by contact",
+};
+
+export const REACH_METHOD_ORDER: DonationReachMethod[] = [
+  "mtn_momo",
+  "card_contact",
+  "bank_transfer",
+  "paypal",
+];
+
+export const REACH_METHOD_HINTS: Record<DonationReachMethod, string> = {
+  mtn_momo: "Send with Mobile Money",
+  card_contact: "Visa, Mastercard — we guide you",
+  bank_transfer: "Transfer to our bank account",
+  paypal: "Contact us for PayPal details",
 };
 
 /** Offline methods cannot handle Stripe subscriptions in this app. */
