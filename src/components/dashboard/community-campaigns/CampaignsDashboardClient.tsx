@@ -47,7 +47,6 @@ export default function CampaignsDashboardClient({
   approvedComments,
   rejectedComments,
   homeFeaturedEditorHref,
-  featuredSectionConfigured,
 }: {
   campaigns: CampaignRow[];
   categories: CategoryRow[];
@@ -56,7 +55,6 @@ export default function CampaignsDashboardClient({
   rejectedComments: PendingCommentRow[];
   /** `/dashboard/pages/{homeId}?section={featuredSectionId}` or null */
   homeFeaturedEditorHref: string | null;
-  featuredSectionConfigured: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -118,7 +116,6 @@ export default function CampaignsDashboardClient({
           pending={pending}
           submitFeatured={submitFeatured}
           homeFeaturedEditorHref={homeFeaturedEditorHref}
-          featuredSectionConfigured={featuredSectionConfigured}
         />
       ) : null}
 
@@ -143,14 +140,12 @@ function CampaignsTab({
   pending,
   submitFeatured,
   homeFeaturedEditorHref,
-  featuredSectionConfigured,
 }: {
   campaigns: CampaignRow[];
   featuredId: string | null;
   pending: boolean;
   submitFeatured: (id: string | null) => void;
   homeFeaturedEditorHref: string | null;
-  featuredSectionConfigured: boolean;
 }) {
   const router = useRouter();
   const [donationsBusyId, setDonationsBusyId] = useState<string | null>(null);
@@ -177,40 +172,17 @@ function CampaignsTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-2xl space-y-2 text-sm leading-relaxed text-stone-600">
-          <p>
-            Edit campaigns (story, imagery, fundraising) with <strong>New campaign</strong> or <strong>Edit</strong>.
-            Use the toggles for <strong>donations</strong> (
-            <Link href="/dashboard/donations" className="font-medium text-[#7A1515] underline underline-offset-2">
-              Donations
-            </Link>
-            ) and <strong>volunteers</strong> (
-            <Link href="/get-involved" className="font-medium text-[#7A1515] underline underline-offset-2">
-              Get Involved
-            </Link>
-            ) when published.
-          </p>
-          <p>
-            The homepage <strong>Featured campaign</strong> block reads from <strong>Feature on home page</strong>{" "}
-            (published only).
-          </p>
-          {!featuredSectionConfigured ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              Add a <strong>Featured campaign</strong> section on{" "}
-              <strong>Pages → Home</strong> to preview that block in the page editor.
-            </p>
-          ) : homeFeaturedEditorHref ? (
-            <p>
-              <Link
-                href={homeFeaturedEditorHref}
-                className="font-semibold text-[#7A1515] underline decoration-[#7A1515]/25 underline-offset-2 hover:decoration-[#7A1515]/50"
-              >
-                Open Featured campaign section in page editor →
-              </Link>
-            </p>
-          ) : null}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {homeFeaturedEditorHref ? (
+          <Link
+            href={homeFeaturedEditorHref}
+            className="text-sm font-medium text-[#7A1515] underline-offset-2 hover:underline"
+          >
+            Homepage featured section
+          </Link>
+        ) : (
+          <span />
+        )}
         <Link
           href="/dashboard/community-campaigns/new"
           className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--color-primary-hover)]"

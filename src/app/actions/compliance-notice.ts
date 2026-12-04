@@ -9,8 +9,12 @@ import {
   type ComplianceLocaleImage,
   type ComplianceNoticeSettings,
 } from "@/lib/compliance-notice";
+import type { Database, Json } from "@/types/database.types";
 
 export type ComplianceNoticeUpdate = Omit<ComplianceNoticeSettings, "id">;
+
+type ComplianceNoticeInsert = Database["public"]["Tables"]["compliance_notice_settings"]["Insert"];
+type ComplianceNoticeUpdateRow = Database["public"]["Tables"]["compliance_notice_settings"]["Update"];
 
 const MAX_COMPLIANCE_IMAGE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_COMPLIANCE_IMAGE_TYPES = new Set([
@@ -87,8 +91,8 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     return { error: "You need to be signed in to change this notice.", success: false as const };
   }
 
-  const locale_images = sanitizeLocaleImages(payload.locale_images || []);
-  const base = {
+  const locale_images = sanitizeLocaleImages(payload.locale_images || []) as unknown as Json;
+  const base: ComplianceNoticeUpdateRow = {
     enabled: payload.enabled === true,
     title: requiredText(payload.title, COMPLIANCE_NOTICE_DEFAULTS.title),
     image_url: requiredText(payload.image_url, COMPLIANCE_NOTICE_DEFAULTS.image_url),
@@ -101,7 +105,7 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     updated_at: new Date().toISOString(),
     updated_by: user.id,
   };
-  const next = { ...base, locale_images };
+  const next: ComplianceNoticeInsert = { ...base, locale_images };
 
   const { data: existing } = await supabase
     .from("compliance_notice_settings")
@@ -109,11 +113,14 @@ export async function updateComplianceNoticeSettings(payload: ComplianceNoticeUp
     .limit(1)
     .maybeSingle();
 
-  async function write(row: Record<string, unknown>) {
+  async function write(row: ComplianceNoticeInsert | ComplianceNoticeUpdateRow) {
     if (!existing) {
-      return supabase.from("compliance_notice_settings").insert(row);
+      return supabase.from("compliance_notice_settings").insert(row as ComplianceNoticeInsert);
     }
-    return supabase.from("compliance_notice_settings").update(row).eq("id", existing.id);
+    return supabase
+      .from("compliance_notice_settings")
+      .update(row as ComplianceNoticeUpdateRow)
+      .eq("id", existing.id);
   }
 
   let { error } = await write(next);
