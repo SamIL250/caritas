@@ -151,7 +151,7 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
             className="nav-scrim"
             tabIndex={-1}
             aria-hidden
-            onClick={closeNav}
+            onClick={() => closeNav()}
           />
         )}
 
@@ -215,7 +215,7 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
                       <span className="nav-mega-category-label">{item.label}</span>
                     </Link>
                   ))}
-                  <Link href="/about" className="nav-mega-view-all" onClick={closeNav}>
+                  <Link href="/about" className="nav-mega-view-all" onClick={() => closeNav()}>
                     View all about us
                     <i className="fa-solid fa-arrow-right" aria-hidden />
                   </Link>
@@ -280,7 +280,7 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
             </li>
 
             {/* <li>
-              <Link href="/diocesan" className={isActive('/diocesan') ? 'current' : ''} onClick={closeNav}>
+              <Link href="/diocesan" className={isActive('/diocesan') ? 'current' : ''} onClick={() => closeNav()}>
                 Diocesan Caritas
               </Link>
             </li> */}
@@ -293,11 +293,11 @@ export default function WebsiteHeader({ navMegaMenu }: Props) {
               categories={navMegaMenu.publications}
               isExpanded={openSub === 'publications'}
               onToggle={() => toggleSub('publications')}
-              onCloseNav={closeNav}
+              onCloseNav={() => closeNav()}
             />
 
             <li>
-              <Link href="/contact" onClick={closeNav}>
+              <Link href="/contact" onClick={() => closeNav()}>
                 Contact Us
               </Link>
             </li>

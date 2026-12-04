@@ -200,7 +200,7 @@ export default function DonationsPage() {
     next.splice(nextIndex, 0, row);
     setCampaigns(next);
     const result = await reorderCommunityCampaigns(next.map((c) => String(c.id)));
-    if (!result.success) {
+    if (result.success === false) {
       setConfirmConfig({
         title: "Could not reorder",
         description: result.error,
